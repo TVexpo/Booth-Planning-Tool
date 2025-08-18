@@ -3,14 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>VTexpo 2026 - 專業互動式場地規劃模擬器 v4</title>
+    <title>VTexpo 2026 - 互動式場地規劃模擬器 v1.0</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <style>
-        :root { --primary-color: #007bff; --secondary-color: #6c757d; --snap-line-color: #ff0055; }
+        :root { --primary-color: #007bff; --secondary-color: #6c757d; --snap-line-color: #ff0055; --danger-color: #dc3545; }
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; margin: 0; height: 100vh; background-color: #f0f2f5; color: #333; overflow: hidden; }
         #toolbox { width: 220px; padding: 15px; border-right: 2px solid #ddd; background-color: #fff; box-shadow: 2px 0 5px rgba(0,0,0,0.05); display: flex; flex-direction: column; z-index: 20; }
         #toolbox h3 { margin-top: 0; text-align: center; }
         #toolbox .section { border-top: 1px solid #eee; margin-top: 15px; padding-top: 15px; }
-        #toolbox button, #toolbox input[type="file"] { width: 100%; padding: 8px; margin-bottom: 10px; }
+        #toolbox button, #toolbox input[type="file"] { width: 100%; padding: 8px; margin-bottom: 10px; font-size: 14px; }
         .draggable-item { padding: 10px; margin-bottom: 10px; border: 1px solid #ccc; border-radius: 5px; background-color: #f9f9f9; cursor: grab; text-align: center; font-weight: bold; user-select: none; }
         .draggable-item:active { cursor: grabbing; }
         #scale-calibration-box { background-color: #e9ecef; padding: 10px; border-radius: 5px; }
@@ -27,22 +28,45 @@
         .placed-item { position: absolute; border: 1px solid; display: flex; align-items: center; justify-content: center; font-size: 12px; cursor: move; box-sizing: border-box; white-space: nowrap; }
         .placed-item.stall-standard { background-color: rgba(255, 226, 101, 0.8); border-color: #e0b41a; }
         .placed-item.stall-small { background-color: rgba(240, 173, 78, 0.8); border-color: #d18b2c; }
-        .placed-item.集群 { background-color: rgba(41, 218, 116, 0.7); border-color: #198754; }
+        .placed-item.large-area { background-color: rgba(41, 218, 116, 0.7); border-color: #198754; }
         .placed-item.main-stage { background-color: rgba(255, 69, 0, 0.7); border-color: #c43500; z-index: 10; }
         .placed-item.sub-stage { background-color: rgba(255, 128, 0, 0.7); border-color: #d16a00; z-index: 10; }
         .placed-item.silent-cabin { background-color: rgba(19, 174, 231, 0.7); border-color: #0d7ca5; }
         .placed-item.service-desk { background-color: rgba(108, 117, 125, 0.7); border-color: #495057; }
         .item-tooltip { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); background-color: #333; color: #fff; padding: 5px 8px; border-radius: 4px; font-size: 12px; white-space: nowrap; display: none; z-index: 1001;}
         .placed-item:hover .item-tooltip { display: block; }
-        
-        /* 【新增CSS】 移動時隱藏提示泡泡 */
-        .placed-item.is-dragging .item-tooltip {
-            display: none !important;
-        }
+        .placed-item.is-dragging .item-tooltip { display: none !important; }
 
         .snap-line { position: absolute; background-color: var(--snap-line-color); display: none; z-index: 999; }
         .snap-line.vertical { width: 1px; }
         .snap-line.horizontal { height: 1px; }
+
+        /* 【新增CSS】 右鍵選單樣式 */
+        #context-menu {
+            position: fixed;
+            display: none;
+            background-color: #fff;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            box-shadow: 2px 2px 10px rgba(0,0,0,0.1);
+            z-index: 2000;
+            padding: 5px 0;
+        }
+        #context-menu button {
+            display: block;
+            width: 100%;
+            padding: 8px 20px;
+            border: none;
+            background: none;
+            text-align: left;
+            cursor: pointer;
+        }
+        #context-menu button:hover {
+            background-color: #f0f0f0;
+        }
+        #context-menu button.delete {
+            color: var(--danger-color);
+        }
 
         #output-container { height: 250px; padding: 15px; background-color: #2d3748; color: #f7fafc; overflow-y: auto; border-top: 2px solid #ddd; }
         #output-container h4 { margin-top: 0; }
@@ -67,14 +91,18 @@
             <p>3. 拖曳物件進行規劃</p>
             <div class="draggable-item" draggable="true" data-type="stall-standard">標準攤位 (2x3m)</div>
             <div class="draggable-item" draggable="true" data-type="stall-small">迷你攤位 (0.6x0.9m)</div>
-            <div class="draggable-item" draggable="true" data-type="集群">大型展區 (1.8x9m)</div>
+            <div class="draggable-item" draggable="true" data-type="large-area">大型展區 (1.8x9m)</div>
             <hr>
             <div class="draggable-item" draggable="true" data-type="main-stage">主舞台 (10x5m)</div>
             <div class="draggable-item" draggable="true" data-type="sub-stage">副舞台 (6x4m)</div>
             <div class="draggable-item" draggable="true" data-type="silent-cabin">靜音艙 (4x4m)</div>
             <div class="draggable-item" draggable="true" data-type="service-desk">服務台 (5x2m)</div>
         </div>
+        <div class="section">
+            <button id="export-png-btn">匯出成 PNG 圖片</button>
+        </div>
     </div>
+
     <div class="main-content">
         <div id="canvas-wrapper">
             <div id="floorplan-container">
@@ -88,13 +116,14 @@
             <pre id="layout-output">[]</pre>
         </div>
     </div>
+    
+    <div id="context-menu">
+        <button id="delete-btn" class="delete">刪除</button>
+    </div>
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-            // --- 使用者可調整設定 ---
-            const SNAP_THRESHOLD_PIXELS = 8; // 【調整】吸附力的像素容錯值，數值越大吸力越強
-
-            // --- 元素選取 ---
+            const SNAP_THRESHOLD_PIXELS = 8;
             const canvasWrapper = document.getElementById('canvas-wrapper');
             const floorplan = document.getElementById('floorplan-container');
             const outputEl = document.getElementById('layout-output');
@@ -105,23 +134,17 @@
             const realLengthInput = document.getElementById('real-length-input');
             const snapLineV = document.getElementById('snap-line-v');
             const snapLineH = document.getElementById('snap-line-h');
+            const contextMenu = document.getElementById('context-menu');
+            const deleteBtn = document.getElementById('delete-btn');
+            const exportBtn = document.getElementById('export-png-btn');
 
-            // --- 狀態變數 ---
             let placedItems = [];
             let nextId = 1;
             const scale = { pixelsPerMeter: null };
             const view = { zoom: 1, panX: 0, panY: 0 };
             let isSpacebarDown = false;
             
-            const realWorldSizes = {
-                'stall-standard': { width: 2, height: 3 },
-                'stall-small': { width: 0.6, height: 0.9 },
-                '集群': { width: 1.8, height: 9 },
-                'main-stage': { width: 10, height: 5 },
-                'sub-stage': { width: 6, height: 4 },
-                'silent-cabin': { width: 4, height: 4 },
-                'service-desk': { width: 5, height: 2 }
-            };
+            const realWorldSizes = { /* ... (與前版相同) ... */ 'stall-standard': { width: 2, height: 3 }, 'stall-small': { width: 0.6, height: 0.9 }, 'large-area': { width: 1.8, height: 9 }, 'main-stage': { width: 10, height: 5 }, 'sub-stage': { width: 6, height: 4 }, 'silent-cabin': { width: 4, height: 4 }, 'service-desk': { width: 5, height: 2 } };
 
             // --- 底圖上傳 ---
             uploadInput.addEventListener('change', (e) => { if (placedItems.length > 0 && !confirm('更換底圖將會清空目前的佈局，確定嗎？')) { e.target.value = ''; return; } const file = e.target.files[0]; if (file && file.type.startsWith('image/')) { const reader = new FileReader(); reader.onload = (event) => { floorplan.style.backgroundImage = `url('${event.target.result}')`; clearFloorplan(); }; reader.readAsDataURL(file); } });
@@ -146,58 +169,73 @@
             function getCanvasCoords(e) { const rect = canvasWrapper.getBoundingClientRect(); const mouseX = e.clientX - rect.left; const mouseY = e.clientY - rect.top; return { x: (mouseX - view.panX) / view.zoom, y: (mouseY - view.panY) / view.zoom }; }
             function createPlacedItem(type, x, y, width, height) { const id = `${type}-${nextId++}`; const realSize = realWorldSizes[type]; const newItemEl = document.createElement('div'); newItemEl.className = `placed-item ${type}`; newItemEl.dataset.id = id; newItemEl.style.left = `${x}px`; newItemEl.style.top = `${y}px`; newItemEl.style.width = `${width}px`; newItemEl.style.height = `${height}px`; const shortId = `...${(nextId-1)}`; newItemEl.innerHTML = `${type.replace(/-/g, ' ')} ${shortId}<div class="item-tooltip">${realSize.width}m x ${realSize.height}m</div>`; const newItemData = { id, type, x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height), realWidth_m: realSize.width, realHeight_m: realSize.height }; placedItems.push(newItemData); makeItemMovable(newItemEl); updateLayoutOutput(); floorplan.appendChild(newItemEl); }
 
-            function makeItemMovable(itemEl, updateData = true) {
-                itemEl.addEventListener('mousedown', (e) => {
-                    if (e.target !== itemEl || isSpacebarDown || e.ctrlKey || e.button === 1) return;
-                    e.preventDefault();
-                    
-                    // 【新增】移動時隱藏提示
-                    itemEl.classList.add('is-dragging');
-
-                    const startLeft = itemEl.offsetLeft;
-                    const startTop = itemEl.offsetTop;
-                    const startMouseX = e.clientX;
-                    const startMouseY = e.clientY;
-                    
-                    function onMouseMove(e) {
-                        const dx = (e.clientX - startMouseX) / view.zoom;
-                        const dy = (e.clientY - startMouseY) / view.zoom;
-                        
-                        let newX = startLeft + dx;
-                        let newY = startTop + dy;
-
-                        const snapThreshold = SNAP_THRESHOLD_PIXELS / view.zoom; // 吸附容錯值會隨縮放調整
-                        const { snappedX, snappedY } = findSnapPosition(itemEl, newX, newY, snapThreshold);
-                        newX = snappedX;
-                        newY = snappedY;
-
-                        newX = Math.max(0, Math.min(newX, floorplan.offsetWidth - itemEl.offsetWidth));
-                        newY = Math.max(0, Math.min(newY, floorplan.offsetHeight - itemEl.offsetHeight));
-
-                        itemEl.style.left = `${newX}px`;
-                        itemEl.style.top = `${newY}px`;
-                        
-                        if (updateData) {
-                            const itemData = placedItems.find(p => p.id === itemEl.dataset.id);
-                            if (itemData) { itemData.x = Math.round(newX); itemData.y = Math.round(newY); }
-                           updateLayoutOutput();
-                        }
-                    }
-                    function onMouseUp() {
-                        // 【新增】放開滑鼠時恢復提示並隱藏參考線
-                        itemEl.classList.remove('is-dragging');
-                        hideSnapLines();
-                        document.removeEventListener('mousemove', onMouseMove);
-                        document.removeEventListener('mouseup', onMouseUp);
-                    }
-                    document.addEventListener('mousemove', onMouseMove);
-                    document.addEventListener('mouseup', onMouseUp);
-                });
-            }
-            
-            function findSnapPosition(movingEl, newX, newY, threshold) { /* ... (此部分程式碼與前版相同) ... */ let snappedX = newX, snappedY = newY; let showVLine = false, showHLine = false; const movingRect = { left: newX, right: newX + movingEl.offsetWidth, top: newY, bottom: newY + movingEl.offsetHeight, centerX: newX + movingEl.offsetWidth / 2, centerY: newY + movingEl.offsetHeight / 2 }; const otherItems = placedItems.filter(p => p.id !== movingEl.dataset.id && p.id !== 'calibration-ruler'); for (const staticItem of otherItems) { const staticRect = { left: staticItem.x, right: staticItem.x + staticItem.width, top: staticItem.y, bottom: staticItem.y + staticItem.height, centerX: staticItem.x + staticItem.width / 2, centerY: staticItem.y + staticItem.height / 2 }; if (Math.abs(movingRect.left - staticRect.left) < threshold) { snappedX = staticRect.left; showVLineAt(staticRect.left); } else if (Math.abs(movingRect.left - staticRect.right) < threshold) { snappedX = staticRect.right; showVLineAt(staticRect.right); } else if (Math.abs(movingRect.right - staticRect.left) < threshold) { snappedX = staticRect.left - movingEl.offsetWidth; showVLineAt(staticRect.left); } else if (Math.abs(movingRect.right - staticRect.right) < threshold) { snappedX = staticRect.right - movingEl.offsetWidth; showVLineAt(staticRect.right); } else if (Math.abs(movingRect.centerX - staticRect.centerX) < threshold) { snappedX = staticRect.centerX - movingEl.offsetWidth / 2; showVLineAt(staticRect.centerX); } if (Math.abs(movingRect.top - staticRect.top) < threshold) { snappedY = staticRect.top; showHLineAt(staticRect.top); } else if (Math.abs(movingRect.top - staticRect.bottom) < threshold) { snappedY = staticRect.bottom; showHLineAt(staticRect.bottom); } else if (Math.abs(movingRect.bottom - staticRect.top) < threshold) { snappedY = staticRect.top - movingEl.offsetHeight; showHLineAt(staticRect.top); } else if (Math.abs(movingRect.bottom - staticRect.bottom) < threshold) { snappedY = staticRect.bottom - movingEl.offsetHeight; showHLineAt(staticRect.bottom); } else if (Math.abs(movingRect.centerY - staticRect.centerY) < threshold) { snappedY = staticRect.centerY - movingEl.offsetHeight / 2; showHLineAt(staticRect.centerY); } } if (!showVLine) snapLineV.style.display = 'none'; if (!showHLine) snapLineH.style.display = 'none'; function showVLineAt(x) { snapLineV.style.left = `${x}px`; snapLineV.style.display = 'block'; showVLine = true; } function showHLineAt(y) { snapLineH.style.top = `${y}px`; snapLineH.style.display = 'block'; showHLine = true; } return { snappedX, snappedY }; }
+            function makeItemMovable(itemEl, updateData = true) { /* ... (與前版相同, 但有修改) ... */ itemEl.addEventListener('mousedown', (e) => { if (e.target !== itemEl || isSpacebarDown || e.ctrlKey || e.button === 1) return; e.preventDefault(); itemEl.classList.add('is-dragging'); const startLeft = itemEl.offsetLeft; const startTop = itemEl.offsetTop; const startMouseX = e.clientX; const startMouseY = e.clientY; function onMouseMove(e) { const dx = (e.clientX - startMouseX) / view.zoom; const dy = (e.clientY - startMouseY) / view.zoom; let newX = startLeft + dx; let newY = startTop + dy; const snapThreshold = SNAP_THRESHOLD_PIXELS / view.zoom; const { snappedX, snappedY } = findSnapPosition(itemEl, newX, newY, snapThreshold); newX = snappedX; newY = snappedY; newX = Math.max(0, Math.min(newX, floorplan.offsetWidth - itemEl.offsetWidth)); newY = Math.max(0, Math.min(newY, floorplan.offsetHeight - itemEl.offsetHeight)); itemEl.style.left = `${newX}px`; itemEl.style.top = `${newY}px`; if (updateData) { const itemData = placedItems.find(p => p.id === itemEl.dataset.id); if (itemData) { itemData.x = Math.round(newX); itemData.y = Math.round(newY); } updateLayoutOutput(); } } function onMouseUp() { itemEl.classList.remove('is-dragging'); hideSnapLines(); document.removeEventListener('mousemove', onMouseMove); document.removeEventListener('mouseup', onMouseUp); } document.addEventListener('mousemove', onMouseMove); document.addEventListener('mouseup', onMouseUp); }); }
+            function findSnapPosition(movingEl, newX, newY, threshold) { /* ... (與前版相同) ... */ let snappedX = newX, snappedY = newY; let showVLine = false, showHLine = false; const movingRect = { left: newX, right: newX + movingEl.offsetWidth, top: newY, bottom: newY + movingEl.offsetHeight, centerX: newX + movingEl.offsetWidth / 2, centerY: newY + movingEl.offsetHeight / 2 }; const otherItems = placedItems.filter(p => p.id !== movingEl.dataset.id && p.id !== 'calibration-ruler'); for (const staticItem of otherItems) { const staticRect = { left: staticItem.x, right: staticItem.x + staticItem.width, top: staticItem.y, bottom: staticItem.y + staticItem.height, centerX: staticItem.x + staticItem.width / 2, centerY: staticItem.y + staticItem.height / 2 }; if (Math.abs(movingRect.left - staticRect.left) < threshold) { snappedX = staticRect.left; showVLineAt(staticRect.left); } else if (Math.abs(movingRect.left - staticRect.right) < threshold) { snappedX = staticRect.right; showVLineAt(staticRect.right); } else if (Math.abs(movingRect.right - staticRect.left) < threshold) { snappedX = staticRect.left - movingEl.offsetWidth; showVLineAt(staticRect.left); } else if (Math.abs(movingRect.right - staticRect.right) < threshold) { snappedX = staticRect.right - movingEl.offsetWidth; showVLineAt(staticRect.right); } else if (Math.abs(movingRect.centerX - staticRect.centerX) < threshold) { snappedX = staticRect.centerX - movingEl.offsetWidth / 2; showVLineAt(staticRect.centerX); } if (Math.abs(movingRect.top - staticRect.top) < threshold) { snappedY = staticRect.top; showHLineAt(staticRect.top); } else if (Math.abs(movingRect.top - staticRect.bottom) < threshold) { snappedY = staticRect.bottom; showHLineAt(staticRect.bottom); } else if (Math.abs(movingRect.bottom - staticRect.top) < threshold) { snappedY = staticRect.top - movingEl.offsetHeight; showHLineAt(staticRect.top); } else if (Math.abs(movingRect.bottom - staticRect.bottom) < threshold) { snappedY = staticRect.bottom - movingEl.offsetHeight; showHLineAt(staticRect.bottom); } else if (Math.abs(movingRect.centerY - staticRect.centerY) < threshold) { snappedY = staticRect.centerY - movingEl.offsetHeight / 2; showHLineAt(staticRect.centerY); } } if (!showVLine) snapLineV.style.display = 'none'; if (!showHLine) snapLineH.style.display = 'none'; function showVLineAt(x) { snapLineV.style.left = `${x}px`; snapLineV.style.display = 'block'; showVLine = true; } function showHLineAt(y) { snapLineH.style.top = `${y}px`; snapLineH.style.display = 'block'; showHLine = true; } return { snappedX, snappedY }; }
             function hideSnapLines() { snapLineV.style.display = 'none'; snapLineH.style.display = 'none'; }
             function updateLayoutOutput() { outputEl.textContent = JSON.stringify(placedItems, null, 2); }
+
+            // --- 【新增】右鍵刪除功能 ---
+            floorplan.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+                const targetItem = e.target.closest('.placed-item');
+                if (targetItem && targetItem.id !== 'calibration-ruler') {
+                    contextMenu.style.top = `${e.clientY}px`;
+                    contextMenu.style.left = `${e.clientX}px`;
+                    contextMenu.style.display = 'block';
+                    contextMenu.dataset.targetId = targetItem.dataset.id;
+                }
+            });
+
+            // 點擊頁面其他地方時隱藏右鍵選單
+            document.addEventListener('click', () => contextMenu.style.display = 'none');
+
+            deleteBtn.addEventListener('click', () => {
+                const targetId = contextMenu.dataset.targetId;
+                if (targetId) {
+                    const itemToRemove = document.querySelector(`[data-id='${targetId}']`);
+                    if (itemToRemove) itemToRemove.remove();
+                    
+                    const itemIndex = placedItems.findIndex(p => p.id === targetId);
+                    if (itemIndex > -1) placedItems.splice(itemIndex, 1);
+                    
+                    updateLayoutOutput();
+                    contextMenu.style.display = 'none';
+                }
+            });
+
+            // --- 【新增】畫面輸出功能 ---
+            exportBtn.addEventListener('click', () => {
+                exportBtn.textContent = '圖片生成中...';
+                exportBtn.disabled = true;
+
+                // 匯出前短暫移除 transform 以確保 html2canvas 能正確擷取
+                const originalTransform = floorplan.style.transform;
+                floorplan.style.transform = '';
+
+                html2canvas(floorplan, {
+                    useCORS: true,
+                    backgroundColor: null, // 讓背景透明
+                    width: floorplan.offsetWidth,
+                    height: floorplan.offsetHeight,
+                }).then(canvas => {
+                    const link = document.createElement('a');
+                    link.download = 'VTexpo2026-Layout.png';
+                    link.href = canvas.toDataURL('image/png');
+                    link.click();
+                    
+                    // 恢復 transform
+                    floorplan.style.transform = originalTransform;
+                    exportBtn.textContent = '匯出成 PNG 圖片';
+                    exportBtn.disabled = false;
+                }).catch(err => {
+                    console.error('匯出失敗:', err);
+                    alert('圖片匯出失敗，請查看主控台獲取更多資訊。');
+                    floorplan.style.transform = originalTransform;
+                    exportBtn.textContent = '匯出成 PNG 圖片';
+                    exportBtn.disabled = false;
+                });
+            });
+
         });
     </script>
 </body>
