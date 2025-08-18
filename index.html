@@ -1,66 +1,204 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>比例尺 & 幾何規劃（v1.4.8M 模組化）</title>
-  <link rel="stylesheet" href="styles.css" />
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VTexpo 2026 - 專業互動式場地規劃模擬器 v4</title>
+    <style>
+        :root { --primary-color: #007bff; --secondary-color: #6c757d; --snap-line-color: #ff0055; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; margin: 0; height: 100vh; background-color: #f0f2f5; color: #333; overflow: hidden; }
+        #toolbox { width: 220px; padding: 15px; border-right: 2px solid #ddd; background-color: #fff; box-shadow: 2px 0 5px rgba(0,0,0,0.05); display: flex; flex-direction: column; z-index: 20; }
+        #toolbox h3 { margin-top: 0; text-align: center; }
+        #toolbox .section { border-top: 1px solid #eee; margin-top: 15px; padding-top: 15px; }
+        #toolbox button, #toolbox input[type="file"] { width: 100%; padding: 8px; margin-bottom: 10px; }
+        .draggable-item { padding: 10px; margin-bottom: 10px; border: 1px solid #ccc; border-radius: 5px; background-color: #f9f9f9; cursor: grab; text-align: center; font-weight: bold; user-select: none; }
+        .draggable-item:active { cursor: grabbing; }
+        #scale-calibration-box { background-color: #e9ecef; padding: 10px; border-radius: 5px; }
+        #scale-calibration-box p { font-size: 12px; margin: 0 0 10px 0; }
+        #scale-calibration-box input { width: 60px; }
+        #calibration-ruler { position: absolute; width: 100px; height: 20px; background-color: rgba(255, 0, 0, 0.5); border: 1px dashed #fff; color: #fff; font-size: 12px; display: flex; align-items: center; justify-content: center; resize: both; overflow: auto; cursor: move; z-index: 1000; display: none; }
+        
+        .main-content { flex-grow: 1; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+        #canvas-wrapper { flex-grow: 1; margin: 15px; border: 1px solid #ccc; border-radius: 5px; overflow: hidden; position: relative; background: #fff; cursor: default; }
+        #floorplan-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; transform-origin: 0 0; background-image: linear-gradient(rgba(0,0,0,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(0,0,0,0.1) 1px, transparent 1px); background-size: 20px 20px; background-repeat: no-repeat; background-position: center; background-size: contain; transition: transform 0.1s linear; }
+        #canvas-wrapper.panning, #canvas-wrapper.spacebar-pan { cursor: grab; }
+        #canvas-wrapper.panning .placed-item, #canvas-wrapper.spacebar-pan .placed-item { cursor: grab; }
+        
+        .placed-item { position: absolute; border: 1px solid; display: flex; align-items: center; justify-content: center; font-size: 12px; cursor: move; box-sizing: border-box; white-space: nowrap; }
+        .placed-item.stall-standard { background-color: rgba(255, 226, 101, 0.8); border-color: #e0b41a; }
+        .placed-item.stall-small { background-color: rgba(240, 173, 78, 0.8); border-color: #d18b2c; }
+        .placed-item.集群 { background-color: rgba(41, 218, 116, 0.7); border-color: #198754; }
+        .placed-item.main-stage { background-color: rgba(255, 69, 0, 0.7); border-color: #c43500; z-index: 10; }
+        .placed-item.sub-stage { background-color: rgba(255, 128, 0, 0.7); border-color: #d16a00; z-index: 10; }
+        .placed-item.silent-cabin { background-color: rgba(19, 174, 231, 0.7); border-color: #0d7ca5; }
+        .placed-item.service-desk { background-color: rgba(108, 117, 125, 0.7); border-color: #495057; }
+        .item-tooltip { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); background-color: #333; color: #fff; padding: 5px 8px; border-radius: 4px; font-size: 12px; white-space: nowrap; display: none; z-index: 1001;}
+        .placed-item:hover .item-tooltip { display: block; }
+        
+        /* 【新增CSS】 移動時隱藏提示泡泡 */
+        .placed-item.is-dragging .item-tooltip {
+            display: none !important;
+        }
+
+        .snap-line { position: absolute; background-color: var(--snap-line-color); display: none; z-index: 999; }
+        .snap-line.vertical { width: 1px; }
+        .snap-line.horizontal { height: 1px; }
+
+        #output-container { height: 250px; padding: 15px; background-color: #2d3748; color: #f7fafc; overflow-y: auto; border-top: 2px solid #ddd; }
+        #output-container h4 { margin-top: 0; }
+        #layout-output { white-space: pre; font-family: Consolas, Monaco, monospace; font-size: 13px; }
+    </style>
 </head>
-<body class="theme-dark">
-  <header class="toolbar glassy">
-    <div class="brand chip">
-      <span class="logo">◼︎</span>
-      <span class="title">比例尺 & 幾何規劃</span>
+<body>
+    <div id="toolbox">
+        <h3>工具箱</h3>
+        <div class="section">
+            <label for="floorplan-upload">1. 上傳底圖</label>
+            <input type="file" id="floorplan-upload" accept="image/*">
+        </div>
+        <div id="scale-calibration-box" class="section">
+            <p>2. 校正比例尺</p>
+            <button id="show-ruler-btn">顯示/移動校正尺</button>
+            <p style="margin-top:10px;">將校正尺縮放到已知長度，然後輸入：</p>
+            <label>真實長度: <input type="number" id="real-length-input" value="3"> 公尺</label>
+            <button id="set-scale-btn" style="margin-top:10px;">設定比例尺</button>
+        </div>
+        <div class="section">
+            <p>3. 拖曳物件進行規劃</p>
+            <div class="draggable-item" draggable="true" data-type="stall-standard">標準攤位 (2x3m)</div>
+            <div class="draggable-item" draggable="true" data-type="stall-small">迷你攤位 (0.6x0.9m)</div>
+            <div class="draggable-item" draggable="true" data-type="集群">大型展區 (1.8x9m)</div>
+            <hr>
+            <div class="draggable-item" draggable="true" data-type="main-stage">主舞台 (10x5m)</div>
+            <div class="draggable-item" draggable="true" data-type="sub-stage">副舞台 (6x4m)</div>
+            <div class="draggable-item" draggable="true" data-type="silent-cabin">靜音艙 (4x4m)</div>
+            <div class="draggable-item" draggable="true" data-type="service-desk">服務台 (5x2m)</div>
+        </div>
+    </div>
+    <div class="main-content">
+        <div id="canvas-wrapper">
+            <div id="floorplan-container">
+                <div id="calibration-ruler">校正尺</div>
+                <div id="snap-line-v" class="snap-line vertical"></div>
+                <div id="snap-line-h" class="snap-line horizontal"></div>
+            </div>
+        </div>
+        <div id="output-container">
+            <h4>即時佈局數據 (JSON) - 單位皆為像素(px)</h4>
+            <pre id="layout-output">[]</pre>
+        </div>
     </div>
 
-    <div class="controls">
-      <label class="chip btn" for="fileInput">➕ 匯入底圖 (PNG/JPG)</label>
-      <input id="fileInput" type="file" accept=".png,.jpg,.jpeg" hidden />
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- 使用者可調整設定 ---
+            const SNAP_THRESHOLD_PIXELS = 8; // 【調整】吸附力的像素容錯值，數值越大吸力越強
 
-      <button id="calibrateBtn" class="chip btn">📏 校正比例尺</button>
-      <button id="squareBtn" class="chip btn">▣ 正方形</button>
-      <button id="rectBtn" class="chip btn">▭ 長方形</button>
-      <!--button id="deleteBtn" class="chip btn">🗑 刪除</button-->
+            // --- 元素選取 ---
+            const canvasWrapper = document.getElementById('canvas-wrapper');
+            const floorplan = document.getElementById('floorplan-container');
+            const outputEl = document.getElementById('layout-output');
+            const uploadInput = document.getElementById('floorplan-upload');
+            const ruler = document.getElementById('calibration-ruler');
+            const showRulerBtn = document.getElementById('show-ruler-btn');
+            const setScaleBtn = document.getElementById('set-scale-btn');
+            const realLengthInput = document.getElementById('real-length-input');
+            const snapLineV = document.getElementById('snap-line-v');
+            const snapLineH = document.getElementById('snap-line-h');
 
-      <div class="chip info">
-        <span id="scaleInfo">尚未校正比例尺</span>
-      </div>
+            // --- 狀態變數 ---
+            let placedItems = [];
+            let nextId = 1;
+            const scale = { pixelsPerMeter: null };
+            const view = { zoom: 1, panX: 0, panY: 0 };
+            let isSpacebarDown = false;
+            
+            const realWorldSizes = {
+                'stall-standard': { width: 2, height: 3 },
+                'stall-small': { width: 0.6, height: 0.9 },
+                '集群': { width: 1.8, height: 9 },
+                'main-stage': { width: 10, height: 5 },
+                'sub-stage': { width: 6, height: 4 },
+                'silent-cabin': { width: 4, height: 4 },
+                'service-desk': { width: 5, height: 2 }
+            };
 
-      <button id="exportBtn" class="chip btn">⬇︎ 匯出PNG</button>
-    </div>
+            // --- 底圖上傳 ---
+            uploadInput.addEventListener('change', (e) => { if (placedItems.length > 0 && !confirm('更換底圖將會清空目前的佈局，確定嗎？')) { e.target.value = ''; return; } const file = e.target.files[0]; if (file && file.type.startsWith('image/')) { const reader = new FileReader(); reader.onload = (event) => { floorplan.style.backgroundImage = `url('${event.target.result}')`; clearFloorplan(); }; reader.readAsDataURL(file); } });
+            function clearFloorplan() { placedItems = []; nextId = 1; floorplan.querySelectorAll('.placed-item').forEach(item => item.remove()); scale.pixelsPerMeter = null; view.zoom = 1; view.panX = 0; view.panY = 0; updateTransform(); alert('底圖已更新，比例尺與畫面已重設。請重新校正比例尺。'); updateLayoutOutput(); }
 
-    <div class="spacer"></div>
+            // --- 比例尺校正 ---
+            showRulerBtn.addEventListener('click', () => ruler.style.display = 'block');
+            makeItemMovable(ruler, false);
+            setScaleBtn.addEventListener('click', () => { const rulerWidthPx = ruler.offsetWidth; const realLengthM = parseFloat(realLengthInput.value); if (!rulerWidthPx || !realLengthM || realLengthM <= 0) return alert('請輸入有效的真實長度！'); scale.pixelsPerMeter = rulerWidthPx / realLengthM; ruler.style.display = 'none'; alert(`比例尺設定成功！1 公尺 ≈ ${scale.pixelsPerMeter.toFixed(2)} 像素`); });
 
-    <div class="chip toggle">
-      <input id="themeToggle" type="checkbox" checked />
-      <label for="themeToggle">🌙 暗/亮</label>
-    </div>
-  </header>
+            // --- 縮放與平移 ---
+            canvasWrapper.addEventListener('wheel', (e) => { e.preventDefault(); const rect = canvasWrapper.getBoundingClientRect(); const mouseX = e.clientX - rect.left; const mouseY = e.clientY - rect.top; const zoomFactor = 1.1; const oldZoom = view.zoom; view.zoom = e.deltaY < 0 ? oldZoom * zoomFactor : oldZoom / zoomFactor; view.zoom = Math.max(0.1, Math.min(view.zoom, 10)); view.panX = mouseX - (mouseX - view.panX) * (view.zoom / oldZoom); view.panY = mouseY - (mouseY - view.panY) * (view.zoom / oldZoom); updateTransform(); });
+            canvasWrapper.addEventListener('mousedown', (e) => { if (e.button !== 0 && e.button !== 1) return; if (e.button === 0 && !isSpacebarDown && !e.ctrlKey) return; e.preventDefault(); canvasWrapper.classList.add('panning'); let startX = e.clientX; let startY = e.clientY; function onMouseMove(e) { view.panX += e.clientX - startX; view.panY += e.clientY - startY; startX = e.clientX; startY = e.clientY; updateTransform(); } function onMouseUp() { canvasWrapper.classList.remove('panning'); document.removeEventListener('mousemove', onMouseMove); document.removeEventListener('mouseup', onMouseUp); } document.addEventListener('mousemove', onMouseMove); document.addEventListener('mouseup', onMouseUp); });
+            document.addEventListener('keydown', (e) => { if (e.code === 'Space' && !isSpacebarDown) { e.preventDefault(); isSpacebarDown = true; canvasWrapper.classList.add('spacebar-pan'); } });
+            document.addEventListener('keyup', (e) => { if (e.code === 'Space') { isSpacebarDown = false; canvasWrapper.classList.remove('spacebar-pan'); } });
+            function updateTransform() { floorplan.style.transform = `translate(${view.panX}px, ${view.panY}px) scale(${view.zoom})`; }
+            
+            // --- 物件拖放 ---
+            document.querySelectorAll('.draggable-item').forEach(item => { item.addEventListener('dragstart', (e) => e.dataTransfer.setData('text/plain', e.target.dataset.type)); });
+            canvasWrapper.addEventListener('dragover', (e) => e.preventDefault());
+            canvasWrapper.addEventListener('drop', (e) => { e.preventDefault(); if (scale.pixelsPerMeter === null) return alert('在放置物件前，請先設定比例尺！'); const type = e.dataTransfer.getData('text/plain'); const realSize = realWorldSizes[type]; if (!realSize) return; const itemWidth = realSize.width * scale.pixelsPerMeter; const itemHeight = realSize.height * scale.pixelsPerMeter; const canvasCoords = getCanvasCoords(e); let x = canvasCoords.x - itemWidth / 2; let y = canvasCoords.y - itemHeight / 2; createPlacedItem(type, x, y, itemWidth, itemHeight); });
+            function getCanvasCoords(e) { const rect = canvasWrapper.getBoundingClientRect(); const mouseX = e.clientX - rect.left; const mouseY = e.clientY - rect.top; return { x: (mouseX - view.panX) / view.zoom, y: (mouseY - view.panY) / view.zoom }; }
+            function createPlacedItem(type, x, y, width, height) { const id = `${type}-${nextId++}`; const realSize = realWorldSizes[type]; const newItemEl = document.createElement('div'); newItemEl.className = `placed-item ${type}`; newItemEl.dataset.id = id; newItemEl.style.left = `${x}px`; newItemEl.style.top = `${y}px`; newItemEl.style.width = `${width}px`; newItemEl.style.height = `${height}px`; const shortId = `...${(nextId-1)}`; newItemEl.innerHTML = `${type.replace(/-/g, ' ')} ${shortId}<div class="item-tooltip">${realSize.width}m x ${realSize.height}m</div>`; const newItemData = { id, type, x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height), realWidth_m: realSize.width, realHeight_m: realSize.height }; placedItems.push(newItemData); makeItemMovable(newItemEl); updateLayoutOutput(); floorplan.appendChild(newItemEl); }
 
-  <main id="stageWrap">
-    <div id="stage" class="bubble">
-      <canvas id="bgCanvas"></canvas>
-      <svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg>
-      <!-- 右鍵選單的 HTML 結構 -->
-      <ul id="contextMenu" class="ctx-menu" hidden>
-        <li id="contextDelete">🗑 刪除</li>
-      </ul>
-      <div id="hint" class="hint"></div>
-    </div>
-  </main>
+            function makeItemMovable(itemEl, updateData = true) {
+                itemEl.addEventListener('mousedown', (e) => {
+                    if (e.target !== itemEl || isSpacebarDown || e.ctrlKey || e.button === 1) return;
+                    e.preventDefault();
+                    
+                    // 【新增】移動時隱藏提示
+                    itemEl.classList.add('is-dragging');
 
-  <footer class="footer small">
-    <div class="bubble glassy">
-      <strong>使用說明：</strong>
-      1) 匯入底圖。2) 「校正比例尺」在已知距離上拉線並輸入真實長度。3) 使用「正方形」或「長方形」工具（拖拉時會有預覽）。
-      4) 在圖形上按右鍵可刪除；或點選圖形後按 🗑/Delete 刪除。5) 可切換暗/亮主題，匯出 PNG。
-    </div>
-  </footer>
+                    const startLeft = itemEl.offsetLeft;
+                    const startTop = itemEl.offsetTop;
+                    const startMouseX = e.clientX;
+                    const startMouseY = e.clientY;
+                    
+                    function onMouseMove(e) {
+                        const dx = (e.clientX - startMouseX) / view.zoom;
+                        const dy = (e.clientY - startMouseY) / view.zoom;
+                        
+                        let newX = startLeft + dx;
+                        let newY = startTop + dy;
 
-  <!-- 模組（不讀全域） -->
-  <!-- <script src="delete.module.js"></script> -->
-  <script src="export.module.js"></script>
-  <!-- 主程式 -->
-  <script src="app.js"></script>
+                        const snapThreshold = SNAP_THRESHOLD_PIXELS / view.zoom; // 吸附容錯值會隨縮放調整
+                        const { snappedX, snappedY } = findSnapPosition(itemEl, newX, newY, snapThreshold);
+                        newX = snappedX;
+                        newY = snappedY;
+
+                        newX = Math.max(0, Math.min(newX, floorplan.offsetWidth - itemEl.offsetWidth));
+                        newY = Math.max(0, Math.min(newY, floorplan.offsetHeight - itemEl.offsetHeight));
+
+                        itemEl.style.left = `${newX}px`;
+                        itemEl.style.top = `${newY}px`;
+                        
+                        if (updateData) {
+                            const itemData = placedItems.find(p => p.id === itemEl.dataset.id);
+                            if (itemData) { itemData.x = Math.round(newX); itemData.y = Math.round(newY); }
+                           updateLayoutOutput();
+                        }
+                    }
+                    function onMouseUp() {
+                        // 【新增】放開滑鼠時恢復提示並隱藏參考線
+                        itemEl.classList.remove('is-dragging');
+                        hideSnapLines();
+                        document.removeEventListener('mousemove', onMouseMove);
+                        document.removeEventListener('mouseup', onMouseUp);
+                    }
+                    document.addEventListener('mousemove', onMouseMove);
+                    document.addEventListener('mouseup', onMouseUp);
+                });
+            }
+            
+            function findSnapPosition(movingEl, newX, newY, threshold) { /* ... (此部分程式碼與前版相同) ... */ let snappedX = newX, snappedY = newY; let showVLine = false, showHLine = false; const movingRect = { left: newX, right: newX + movingEl.offsetWidth, top: newY, bottom: newY + movingEl.offsetHeight, centerX: newX + movingEl.offsetWidth / 2, centerY: newY + movingEl.offsetHeight / 2 }; const otherItems = placedItems.filter(p => p.id !== movingEl.dataset.id && p.id !== 'calibration-ruler'); for (const staticItem of otherItems) { const staticRect = { left: staticItem.x, right: staticItem.x + staticItem.width, top: staticItem.y, bottom: staticItem.y + staticItem.height, centerX: staticItem.x + staticItem.width / 2, centerY: staticItem.y + staticItem.height / 2 }; if (Math.abs(movingRect.left - staticRect.left) < threshold) { snappedX = staticRect.left; showVLineAt(staticRect.left); } else if (Math.abs(movingRect.left - staticRect.right) < threshold) { snappedX = staticRect.right; showVLineAt(staticRect.right); } else if (Math.abs(movingRect.right - staticRect.left) < threshold) { snappedX = staticRect.left - movingEl.offsetWidth; showVLineAt(staticRect.left); } else if (Math.abs(movingRect.right - staticRect.right) < threshold) { snappedX = staticRect.right - movingEl.offsetWidth; showVLineAt(staticRect.right); } else if (Math.abs(movingRect.centerX - staticRect.centerX) < threshold) { snappedX = staticRect.centerX - movingEl.offsetWidth / 2; showVLineAt(staticRect.centerX); } if (Math.abs(movingRect.top - staticRect.top) < threshold) { snappedY = staticRect.top; showHLineAt(staticRect.top); } else if (Math.abs(movingRect.top - staticRect.bottom) < threshold) { snappedY = staticRect.bottom; showHLineAt(staticRect.bottom); } else if (Math.abs(movingRect.bottom - staticRect.top) < threshold) { snappedY = staticRect.top - movingEl.offsetHeight; showHLineAt(staticRect.top); } else if (Math.abs(movingRect.bottom - staticRect.bottom) < threshold) { snappedY = staticRect.bottom - movingEl.offsetHeight; showHLineAt(staticRect.bottom); } else if (Math.abs(movingRect.centerY - staticRect.centerY) < threshold) { snappedY = staticRect.centerY - movingEl.offsetHeight / 2; showHLineAt(staticRect.centerY); } } if (!showVLine) snapLineV.style.display = 'none'; if (!showHLine) snapLineH.style.display = 'none'; function showVLineAt(x) { snapLineV.style.left = `${x}px`; snapLineV.style.display = 'block'; showVLine = true; } function showHLineAt(y) { snapLineH.style.top = `${y}px`; snapLineH.style.display = 'block'; showHLine = true; } return { snappedX, snappedY }; }
+            function hideSnapLines() { snapLineV.style.display = 'none'; snapLineH.style.display = 'none'; }
+            function updateLayoutOutput() { outputEl.textContent = JSON.stringify(placedItems, null, 2); }
+        });
+    </script>
 </body>
 </html>
